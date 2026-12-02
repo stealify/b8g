@@ -1,0 +1,18 @@
+{
+  "name": "b8g-build",
+  "version": "0.1.0",
+  "description": "Standalone zero-dependency hermetic .b8p CAS build runtime unifying C/C++, Rust, Zig, and WASI with 32-byte B8gAbiHeader and split prod/devops sidecars",
+  "type": "module",
+  "license": "BSD-3-Clause",
+  "main": "./src/index.mts",
+  "types": "./src/index.mts",
+  "exports": {
+    ".": "./src/index.mts"
+  },
+  "scripts": {
+    "test": "node --test src/b8g-build.test.mts",
+    "verify": "node maintenance.mts verify",
+    "backends": "node maintenance.mts backends",
+    "verify-determinism": "node maintenance.mts verify-determinism"
+  }
+}
