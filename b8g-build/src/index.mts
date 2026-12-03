@@ -529,67 +529,43 @@ export async function verifyDeterminism(
   };
 }
 
-export interface ZigBinaryInfo {
+export interface B8gCcBinaryInfo {
   readonly executable: string;
-  readonly viaCmd: boolean;
   readonly version: string;
 }
 
-export function resolveZigBinary(cwd: string = process.cwd()): ZigBinaryInfo {
-  const candidates: Array<{ executable: string; viaCmd: boolean }> = [];
-  if (process.platform === 'win32') {
-    const localCmd = resolve(cwd, 'bin', 'zig.cmd');
-    if (existsSync(localCmd)) {
-      candidates.push({ executable: localCmd, viaCmd: true });
-    }
-    const parentCmd = resolve(cwd, '..', 'bin', 'zig.cmd');
-    if (existsSync(parentCmd)) {
-      candidates.push({ executable: parentCmd, viaCmd: true });
-    }
-    candidates.push({ executable: 'zig', viaCmd: false });
-  } else {
-    const localBin = resolve(cwd, 'bin', 'zig');
-    if (existsSync(localBin)) {
-      candidates.push({ executable: localBin, viaCmd: false });
-    }
-    candidates.push({ executable: 'zig', viaCmd: false });
-  }
+export function resolveB8gCcBinary(cwd: string = process.cwd()): B8gCcBinaryInfo {
+  const binName = process.platform === 'win32' ? 'b8g-cc.exe' : 'b8g-cc';
+  const forgeRoot = process.env.AWESOME_OS_FORGE_ROOT;
+  const candidates: string[] = [
+    ...(process.env.B8G_CC ? [process.env.B8G_CC] : []),
+    ...(forgeRoot ? [join(forgeRoot, 'awesome-os-repositorys', 'compiler', 'out', 'oci', 'bin', binName)] : []),
+    resolve(cwd, '..', '..', '..', '..', 'awesome-os-repositorys', 'compiler', 'out', 'oci', 'bin', binName),
+    resolve(cwd, '..', '..', 'awesome-os', 'repositorys', 'compiler', 'out', 'oci', 'bin', binName),
+    binName,
+  ];
 
-  for (const candidate of candidates) {
+  for (const executable of candidates) {
+    if (executable !== binName && !existsSync(executable)) continue;
     try {
-      const out = runZigSync(candidate.executable, candidate.viaCmd, ['version'], cwd);
-      const version = out.trim();
+      const out = execFileSync(executable, ['--version'], {
+        cwd,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      const version = out.split(/\r?\n/)[0]?.trim() ?? '';
       if (version.length > 0) {
-        return {
-          executable: candidate.executable,
-          viaCmd: candidate.viaCmd,
-          version,
-        };
+        return { executable, version };
       }
     } catch {
       // Try next candidate.
     }
   }
 
-  throw new Error('Unable to locate Zig compiler (checked .\\bin\\zig.cmd and PATH).');
+  throw new Error('Unable to locate b8g-cc compiler (set B8G_CC or AWESOME_OS_FORGE_ROOT).');
 }
 
-function runZigSync(executable: string, viaCmd: boolean, args: readonly string[], cwd: string): string {
-  if (viaCmd) {
-    return execFileSync('cmd.exe', ['/d', '/s', '/c', executable, ...args], {
-      cwd,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-  }
-  return execFileSync(executable, [...args], {
-    cwd,
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-}
-
-export interface ZigCompileOptions {
+export interface B8gCompileOptions {
   readonly sourcePath?: string;
   readonly sourceCode?: string;
   readonly targetTriple?: string;
@@ -602,7 +578,7 @@ export interface ZigCompileOptions {
   readonly cwd?: string;
 }
 
-export interface ZigCompileResult {
+export interface B8gCompileResult {
   readonly objectBytes: Buffer;
   readonly sha256: string;
   readonly casKey: string;
@@ -614,18 +590,18 @@ export interface ZigCompileResult {
 }
 
 /**
- * Live hermetic C11 / wasm32-wasi compiler driver backed by `zig cc` and
- * optional persistent `.b8p` B8gCasStore caching (zero WSL).
+ * Live hermetic C11 / wasm32-wasip1 compiler driver backed by `b8g-cc` (own sysroot,
+ * zero Zig, zero WSL) with optional persistent `.b8p` B8gCasStore caching.
  */
-export function compileCWithZig(opts: ZigCompileOptions): ZigCompileResult {
+export function compileCWithB8gCc(opts: B8gCompileOptions): B8gCompileResult {
   const cwd = opts.cwd ? resolve(opts.cwd) : process.cwd();
-  const zig = resolveZigBinary(cwd);
+  const cc = resolveB8gCcBinary(cwd);
 
   if (!opts.sourcePath && opts.sourceCode === undefined) {
-    throw new Error('compileCWithZig requires either sourcePath or sourceCode');
+    throw new Error('compileCWithB8gCc requires either sourcePath or sourceCode');
   }
 
-  const targetTriple = opts.targetTriple ?? 'x86_64-windows-gnu';
+  const targetTriple = opts.targetTriple ?? (process.platform === 'win32' ? 'x86_64-pc-windows-msvc' : 'x86_64-unknown-linux-gnu');
   const toolchain: ToolchainKind = targetTriple.startsWith('wasm32-wasi') ? 'wasi' : 'cxx';
   const includeDirs = opts.includeDirs ?? [];
   const baseFlags = opts.flags ?? ['-std=c11', '-O2', '-Wall', '-Wextra', '-Werror'];
@@ -648,7 +624,7 @@ export function compileCWithZig(opts: ZigCompileOptions): ZigCompileResult {
   const schemaHash = opts.schemaHash ?? '0x0000000000000000';
   const casKey = computeHermeticCasKey({
     toolchain,
-    compilerVersion: `zig-${zig.version}`,
+    compilerVersion: `b8g-cc-${cc.version}`,
     targetTriple,
     flags: allFlags,
     sourceDigest,
@@ -656,7 +632,7 @@ export function compileCWithZig(opts: ZigCompileOptions): ZigCompileResult {
     schemaHash,
   });
 
-  const command = ['zig', 'cc', '-target', targetTriple, ...allFlags, '-c'];
+  const command = ['b8g-cc', `--target=${targetTriple}`, ...allFlags, '-c'];
 
   if (opts.casStore) {
     const cached = opts.casStore.get(casKey);
@@ -670,7 +646,7 @@ export function compileCWithZig(opts: ZigCompileOptions): ZigCompileResult {
         sha256: sha256Hex(cached),
         casKey,
         cacheHit: true,
-        compilerVersion: zig.version,
+        compilerVersion: cc.version,
         targetTriple,
         toolchain,
         command,
@@ -691,17 +667,11 @@ export function compileCWithZig(opts: ZigCompileOptions): ZigCompileResult {
       writeFileSync(inputFile, sourceBytes);
     }
 
-    const zigArgs = [
-      'cc',
-      '-target',
-      targetTriple,
-      ...allFlags,
-      '-c',
-      inputFile,
-      '-o',
-      tempOut,
-    ];
-    runZigSync(zig.executable, zig.viaCmd, zigArgs, cwd);
+    execFileSync(
+      cc.executable,
+      [`--target=${targetTriple}`, ...allFlags, '-c', inputFile, '-o', tempOut],
+      { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+    );
 
     const objectBytes = readFileSync(tempOut);
     if (opts.casStore) {
@@ -717,7 +687,7 @@ export function compileCWithZig(opts: ZigCompileOptions): ZigCompileResult {
       sha256: sha256Hex(objectBytes),
       casKey,
       cacheHit: false,
-      compilerVersion: zig.version,
+      compilerVersion: cc.version,
       targetTriple,
       toolchain,
       command,
@@ -734,3 +704,6 @@ export function compileCWithZig(opts: ZigCompileOptions): ZigCompileResult {
     }
   }
 }
+
+/** @deprecated Use `compileCWithB8gCc` (zero-Zig native sysroot compiler). */
+export const compileCWithZig = compileCWithB8gCc;

@@ -189,8 +189,8 @@ describe('b8g-build standalone runtime', () => {
     assert.notEqual(nonDet.coldDigest, nonDet.cachedDigest);
   });
 
-  it('performs live Zig C11 compilation with b8g_abi_header.h, CAS hit, and determinism proof', async (t) => {
-    const casDir = mkdtempSync(join(tmpdir(), 'b8g-zig-live-'));
+  it('performs live b8g-cc C11 compilation with b8g_abi_header.h, CAS hit, and determinism proof', async () => {
+    const casDir = mkdtempSync(join(tmpdir(), 'b8g-cc-live-'));
     try {
       const cas = new B8gCasStore(casDir);
       const sourceCode = [
@@ -209,16 +209,7 @@ describe('b8g-build standalone runtime', () => {
         cwd: WORKSPACE_ROOT,
       };
 
-      let cold;
-      try {
-        cold = compileCWithZig(compileOpts);
-      } catch (e) {
-        if (String(e).includes('Unable to locate Zig')) {
-          t.skip('Zig not installed (zero-Zig b8g-cc mode)');
-          return;
-        }
-        throw e;
-      }
+      const cold = compileCWithZig(compileOpts);
       assert.equal(cold.cacheHit, false);
       assert.ok(cold.objectBytes.byteLength > 0);
 
