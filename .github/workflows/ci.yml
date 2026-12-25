@@ -1,0 +1,60 @@
+name: CI (Timed)
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Verify & Time Steps
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Run Tests (Timed)
+        shell: bash
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const { spawnSync } = require("node:child_process");
+            const summary = process.env.GITHUB_STEP_SUMMARY;
+            const write = (line) => { if (summary) fs.appendFileSync(summary, line + "\n"); };
+            write("### Step Timings — " + (process.env.GITHUB_REPOSITORY || "repo"));
+            write("| Step | Duration | Status |");
+            write("| :--- | ---: | :--- |");
+            let hasTest = false;
+            if (fs.existsSync("package.json")) {
+              try {
+                const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+                hasTest = Boolean(pkg.scripts && pkg.scripts.test && !/no test specified/i.test(pkg.scripts.test));
+              } catch {}
+            }
+            if (!hasTest) {
+              console.log("[timing] npm test -> 0 ms [SKIPPED: no test script]");
+              write("| `npm test` | 0 ms | SKIPPED (no test script) |");
+              process.exit(0);
+            }
+            const t0 = performance.now();
+            const r = spawnSync("npm", ["test"], { stdio: "inherit" });
+            const ms = Math.round(performance.now() - t0);
+            const status = r.status === 0 ? "PASS" : `FAIL (exit ${r.status})`;
+            console.log(`[timing] npm test -> ${ms} ms (${(ms / 1000).toFixed(2)} s) [${status}]`);
+            write(`| \`npm test\` | ${ms} ms (${(ms / 1000).toFixed(2)} s) | ${status} |`);
+            process.exit(r.status ?? 1);
+          '
