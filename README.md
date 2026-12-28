@@ -1,3 +1,17 @@
+<div align="center">
+  <img src="https://raw.githubusercontent.com/stealify/.github/main/assets/stealify-wordmark-hud.svg" alt="STEALIFY // VAMPIRE EDITION • BARE METAL" width="760" />
+  <br /><br />
+  <p>
+    <img src="https://raw.githubusercontent.com/stealify/.github/main/assets/badge-bare-metal.svg" alt="RUNTIME: 0B BARE METAL" />
+    <img src="https://raw.githubusercontent.com/stealify/.github/main/assets/badge-arena-speed.svg" alt="ARENA QUERY: 9.34 µs" />
+    <img src="https://raw.githubusercontent.com/stealify/.github/main/assets/badge-partition.svg" alt="11,257 FILES: 267 ms" />
+  </p>
+</div>
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/stealify/.github/main/assets/uv-plasma-divider.svg" alt="UV Plasma Divider" width="100%" />
+</p>
+
 # b8g (Big Engine) 
 Is a Platform to run AI generated Code secure and efficent includes debugging and security.
 Stealify targets machines running b8g or the needed core components that make up b8g. 
